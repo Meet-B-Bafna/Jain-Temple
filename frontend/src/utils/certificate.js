@@ -1,6 +1,7 @@
-// frontend/src/utils/certificate.js
+import { recordCertificateGeneration } from "../services/api";
 
-// Highest milestone first, so the first match is the best one earned.
+// Certificate tiers
+
 export const CERTIFICATE_TIERS = [
   {
     key: "elite",
@@ -8,9 +9,6 @@ export const CERTIFICATE_TIERS = [
     title: "Complete Jain Darshan",
     badge: "ELITE",
     heading: "Certificate of Excellence",
-    description:
-      "for completing the entire Jain Darshan by visiting 9 sacred Jain " +
-      "temples of Lonavala with unwavering faith, devotion and reverence.",
   },
   {
     key: "silver",
@@ -18,9 +16,6 @@ export const CERTIFICATE_TIERS = [
     title: "Silver Darshan",
     badge: "SILVER",
     heading: "Certificate of Darshan",
-    description:
-      "for successfully completing the Silver Darshan by visiting 5 sacred " +
-      "Jain temples of Lonavala and offering darshan with devotion and humility.",
   },
   {
     key: "bronze",
@@ -28,16 +23,43 @@ export const CERTIFICATE_TIERS = [
     title: "Bronze Darshan",
     badge: "BRONZE",
     heading: "Certificate of Darshan",
-    description:
-      "for successfully completing the Bronze Darshan by visiting 3 sacred " +
-      "Jain temples of Lonavala and offering darshan with devotion.",
   },
 ];
 
-export function getEarnedTier(visitedCount) {
-  return (
-    CERTIFICATE_TIERS.find((tier) => visitedCount >= tier.threshold) || null
+export function getCertificateTier(tierKey, totalTemples = 9) {
+  const tier = CERTIFICATE_TIERS.find(
+    (item) => item.key === tierKey
   );
+
+  if (!tier) {
+    throw new Error("Invalid certificate tier");
+  }
+
+  const dynamicThreshold =
+    tierKey === "elite" ? totalTemples : tier.threshold;
+
+  const descriptions = {
+    bronze:
+      "in recognition of their appreciation and participation in the Jain Darshan initiative of Lonavala, celebrating the values of faith, devotion and humility.",
+
+    silver:
+      "in recognition of their appreciation and support for the Jain Darshan initiative of Lonavala, celebrating the values of faith, devotion and humility.",
+
+    elite:
+      `in recognition of their appreciation and support for the complete Jain Darshan initiative of Lonavala, featuring all ${totalTemples} sacred Jain temples and celebrating the values of faith, devotion and reverence.`,
+  };
+
+  return {
+    ...tier,
+    threshold: dynamicThreshold,
+    description: descriptions[tierKey],
+  };
+}
+
+// Backward compatibility
+
+export function getEarnedTier() {
+  return null;
 }
 
 /* ---------- Colour themes ---------- */
@@ -64,6 +86,7 @@ const THEMES = {
     arcs: [10],
     doubleFrame: false,
   },
+
   silver: {
     bg: [243, 245, 249],
     paper: [251, 252, 254],
@@ -85,6 +108,7 @@ const THEMES = {
     arcs: [8, 13],
     doubleFrame: true,
   },
+
   elite: {
     bg: [32, 12, 15],
     paper: [44, 17, 21],
@@ -152,7 +176,17 @@ async function loadImage(src, width, height) {
         sy = (image.height - sh) / 2;
       }
 
-      ctx.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(
+        image,
+        sx,
+        sy,
+        sw,
+        sh,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+      );
 
       return canvas.toDataURL("image/jpeg", 0.95);
     } finally {
@@ -168,14 +202,19 @@ async function loadImage(src, width, height) {
 
 function withOpacity(doc, opacity, draw) {
   doc.saveGraphicsState();
-  doc.setGState(new doc.GState({ opacity, "stroke-opacity": opacity }));
+  doc.setGState(
+    new doc.GState({
+      opacity,
+      "stroke-opacity": opacity,
+    })
+  );
   draw();
   doc.restoreGraphicsState();
 }
 
-// Letter-spaced text, centred by hand (jsPDF's own centring ignores spacing).
 function spacedText(doc, text, centerX, y, charSpace) {
-  const width = doc.getTextWidth(text) + charSpace * (text.length - 1);
+  const width =
+    doc.getTextWidth(text) + charSpace * (text.length - 1);
 
   doc.text(text, centerX - width / 2, y, { charSpace });
 
@@ -187,31 +226,35 @@ function drawDiamond(doc, x, y, r) {
   doc.triangle(x, y - r, x - r, y, x, y + r, "F");
 }
 
-// Quarter-circle arcs fanning out from a corner.
 function drawCornerArcs(doc, x, y, sx, sy, radii) {
   radii.forEach((radius) => {
     let previous = null;
 
     for (let i = 0; i <= 24; i += 1) {
       const angle = (i / 24) * (Math.PI / 2);
+
       const point = [
         x + sx * radius * Math.cos(angle),
         y + sy * radius * Math.sin(angle),
       ];
 
-      if (previous) doc.line(previous[0], previous[1], point[0], point[1]);
+      if (previous) {
+        doc.line(previous[0], previous[1], point[0], point[1]);
+      }
+
       previous = point;
     }
   });
 }
 
-// Faint mandala-style pattern behind the text.
 function drawMandala(doc, cx, cy, theme) {
   withOpacity(doc, theme.mandala, () => {
     doc.setDrawColor(...theme.accent);
     doc.setLineWidth(0.3);
 
-    [18, 28, 38, 50, 62].forEach((radius) => doc.circle(cx, cy, radius));
+    [18, 28, 38, 50, 62].forEach((radius) => {
+      doc.circle(cx, cy, radius);
+    });
 
     for (let i = 0; i < 16; i += 1) {
       const angle = (i * Math.PI * 2) / 16;
@@ -227,7 +270,11 @@ function drawMandala(doc, cx, cy, theme) {
     for (let i = 0; i < 16; i += 1) {
       const angle = (i * Math.PI * 2) / 16 + Math.PI / 16;
 
-      doc.circle(cx + 44 * Math.cos(angle), cy + 44 * Math.sin(angle), 6);
+      doc.circle(
+        cx + 44 * Math.cos(angle),
+        cy + 44 * Math.sin(angle),
+        6
+      );
     }
   });
 }
@@ -239,23 +286,19 @@ function drawBorders(doc, W, H, theme, tierKey) {
   doc.setFillColor(...theme.paper);
   doc.rect(11, 11, W - 22, H - 22, "F");
 
-  // Outer border
   doc.setDrawColor(...theme.outer);
   doc.setLineWidth(tierKey === "elite" ? 2 : 1.6);
   doc.rect(7, 7, W - 14, H - 14);
 
-  // Inner border
   doc.setDrawColor(...theme.accent);
   doc.setLineWidth(0.5);
   doc.rect(11, 11, W - 22, H - 22);
 
-  // Extra fine line for silver and elite
   if (theme.doubleFrame) {
     doc.setLineWidth(0.25);
     doc.rect(13.2, 13.2, W - 26.4, H - 26.4);
   }
 
-  // Corner arcs
   doc.setDrawColor(...theme.accent);
   doc.setLineWidth(0.4);
 
@@ -266,7 +309,6 @@ function drawBorders(doc, W, H, theme, tierKey) {
     drawCornerArcs(doc, x, y, sx, sy, theme.arcs);
   });
 
-  // Corner diamonds
   const corners = [
     [7, 7],
     [W - 7, 7],
@@ -318,12 +360,25 @@ function drawBanner(doc, centerX, palitana, jainFlag, theme) {
 
   doc.setFontSize(12);
   doc.setTextColor(...theme.light);
+
   const subWidth = spacedText(doc, "LONAVALA", centerX, 49, 3);
 
   doc.setDrawColor(...theme.light);
   doc.setLineWidth(0.5);
-  doc.line(centerX - subWidth / 2 - 30, 47.5, centerX - subWidth / 2 - 6, 47.5);
-  doc.line(centerX + subWidth / 2 + 6, 47.5, centerX + subWidth / 2 + 30, 47.5);
+
+  doc.line(
+    centerX - subWidth / 2 - 30,
+    47.5,
+    centerX - subWidth / 2 - 6,
+    47.5
+  );
+
+  doc.line(
+    centerX + subWidth / 2 + 6,
+    47.5,
+    centerX + subWidth / 2 + 30,
+    47.5
+  );
 
   if (jainFlag) {
     doc.setFillColor(255, 255, 255);
@@ -337,13 +392,13 @@ function drawBanner(doc, centerX, palitana, jainFlag, theme) {
   }
 }
 
-// Pointed star-burst used behind the number on silver and elite seals.
 function drawStarBurst(doc, x, y, outer, inner, points) {
   const total = points * 2;
 
   for (let i = 0; i < total; i += 1) {
     const a1 = (i * Math.PI * 2) / total;
     const a2 = ((i + 1) * Math.PI * 2) / total;
+
     const r1 = i % 2 === 0 ? outer : inner;
     const r2 = i % 2 === 0 ? inner : outer;
 
@@ -359,7 +414,6 @@ function drawStarBurst(doc, x, y, outer, inner, points) {
   }
 }
 
-// Laurel wreath on both sides of the seal (elite only).
 function drawWreath(doc, x, y, radius, theme) {
   doc.setFillColor(...theme.accent);
 
@@ -369,23 +423,62 @@ function drawWreath(doc, x, y, radius, theme) {
       const px = x + side * radius * Math.cos(angle);
       const py = y + radius * Math.sin(angle);
 
-      // Leaf direction follows the circle, tilted outwards
       const tilt = 0.5;
-      const dirX = side * (-Math.sin(angle) * Math.cos(tilt) + Math.cos(angle) * Math.sin(tilt));
-      const dirY = Math.cos(angle) * Math.cos(tilt) + Math.sin(angle) * Math.sin(tilt);
+
+      const dirX =
+        side *
+        (-Math.sin(angle) * Math.cos(tilt) +
+          Math.cos(angle) * Math.sin(tilt));
+
+      const dirY =
+        Math.cos(angle) * Math.cos(tilt) +
+        Math.sin(angle) * Math.sin(tilt);
+
       const nx = -dirY;
       const ny = dirX;
 
       const length = 2.7;
       const width = 1.15;
 
-      const tipA = [px + dirX * length, py + dirY * length];
-      const tipB = [px - dirX * length, py - dirY * length];
-      const sideA = [px + nx * width, py + ny * width];
-      const sideB = [px - nx * width, py - ny * width];
+      const tipA = [
+        px + dirX * length,
+        py + dirY * length,
+      ];
 
-      doc.triangle(tipA[0], tipA[1], sideA[0], sideA[1], sideB[0], sideB[1], "F");
-      doc.triangle(tipB[0], tipB[1], sideA[0], sideA[1], sideB[0], sideB[1], "F");
+      const tipB = [
+        px - dirX * length,
+        py - dirY * length,
+      ];
+
+      const sideA = [
+        px + nx * width,
+        py + ny * width,
+      ];
+
+      const sideB = [
+        px - nx * width,
+        py - ny * width,
+      ];
+
+      doc.triangle(
+        tipA[0],
+        tipA[1],
+        sideA[0],
+        sideA[1],
+        sideB[0],
+        sideB[1],
+        "F"
+      );
+
+      doc.triangle(
+        tipB[0],
+        tipB[1],
+        sideA[0],
+        sideA[1],
+        sideB[0],
+        sideB[1],
+        "F"
+      );
     }
   }
 }
@@ -396,7 +489,13 @@ function drawSeal(doc, x, y, tier, theme) {
   if (tier.key === "bronze") {
     for (let i = 0; i < 24; i += 1) {
       const angle = (i * Math.PI * 2) / 24;
-      doc.circle(x + 13 * Math.cos(angle), y + 13 * Math.sin(angle), 2, "F");
+
+      doc.circle(
+        x + 13 * Math.cos(angle),
+        y + 13 * Math.sin(angle),
+        2,
+        "F"
+      );
     }
 
     doc.circle(x, y, 13, "F");
@@ -409,7 +508,6 @@ function drawSeal(doc, x, y, tier, theme) {
     doc.circle(x, y, 13.2, "F");
   }
 
-  // Inner disc
   doc.setFillColor(...theme.sealInner);
   doc.circle(x, y, 10.5, "F");
 
@@ -421,15 +519,28 @@ function drawSeal(doc, x, y, tier, theme) {
   doc.setFont("times", "bold");
   doc.setFontSize(20);
   doc.setTextColor(...theme.sealText);
-  doc.text(String(tier.threshold), x, y + 2, { align: "center" });
+  doc.text(String(tier.threshold), x, y + 2, {
+    align: "center",
+  });
 
   doc.setFontSize(5.5);
-  doc.text("TEMPLES", x, y + 6.8, { align: "center" });
+  doc.text("TEMPLES", x, y + 6.8, {
+    align: "center",
+  });
 }
 
 /* ---------- Certificate layout ---------- */
 
-export function renderCertificate(doc, { name, tier, palitana, jainFlag }) {
+export function renderCertificate(
+  doc,
+  {
+    name,
+    tier,
+    palitana,
+    jainFlag,
+    certificateNumber,
+  }
+) {
   const theme = THEMES[tier.key];
 
   const W = 297;
@@ -440,36 +551,45 @@ export function renderCertificate(doc, { name, tier, palitana, jainFlag }) {
   drawMandala(doc, centerX, 126, theme);
   drawBanner(doc, centerX, palitana, jainFlag, theme);
 
-  // Title
   doc.setFont("times", "bold");
   doc.setFontSize(34);
   doc.setTextColor(...theme.title);
-  doc.text(tier.heading, centerX, 86, { align: "center" });
+  doc.text(tier.heading, centerX, 86, {
+    align: "center",
+  });
 
-  // Tier tag
   doc.setFont("times", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(...theme.tag);
-  spacedText(doc, `${tier.badge} ACHIEVEMENT`, centerX, 93.5, 2);
 
-  // Divider
+  spacedText(
+    doc,
+    `${tier.badge} ACHIEVEMENT`,
+    centerX,
+    93.5,
+    2
+  );
+
   doc.setDrawColor(...theme.accent);
   doc.setLineWidth(0.7);
+
   doc.line(88, 99, centerX - 5, 99);
   doc.line(centerX + 5, 99, W - 88, 99);
 
   doc.setFillColor(...theme.accent);
   drawDiamond(doc, centerX, 99, 2.6);
 
-  // Presented to
   doc.setFont("times", "italic");
   doc.setFontSize(14);
   doc.setTextColor(...theme.muted);
-  doc.text("This certificate is proudly presented to", centerX, 109, {
-    align: "center",
-  });
 
-  // Name (shrinks if long)
+  doc.text(
+    "This certificate is proudly presented to",
+    centerX,
+    109,
+    { align: "center" }
+  );
+
   doc.setFont("times", "bolditalic");
   doc.setTextColor(...theme.name);
 
@@ -481,24 +601,33 @@ export function renderCertificate(doc, { name, tier, palitana, jainFlag }) {
     doc.setFontSize(nameSize);
   }
 
-  doc.text(name, centerX, 126, { align: "center" });
+  doc.text(name, centerX, 126, {
+    align: "center",
+  });
 
   doc.setDrawColor(...theme.accent);
   doc.setLineWidth(0.5);
   doc.line(70, 132, W - 70, 132);
 
-  // Description
   doc.setFont("times", "normal");
   doc.setFontSize(13);
   doc.setTextColor(...theme.body);
 
   const lines = doc.splitTextToSize(tier.description, 200);
-  doc.text(lines, centerX, 142, { align: "center", lineHeightFactor: 1.5 });
 
-  // Seal
-  drawSeal(doc, centerX, tier.key === "elite" ? 170 : 171, tier, theme);
+  doc.text(lines, centerX, 142, {
+    align: "center",
+    lineHeightFactor: 1.5,
+  });
 
-  // Date (left)
+  drawSeal(
+    doc,
+    centerX,
+    tier.key === "elite" ? 170 : 171,
+    tier,
+    theme
+  );
+
   const date = new Date().toLocaleDateString("en-IN", {
     day: "numeric",
     month: "long",
@@ -512,33 +641,56 @@ export function renderCertificate(doc, { name, tier, palitana, jainFlag }) {
   doc.setFont("times", "normal");
   doc.setFontSize(11);
   doc.setTextColor(...theme.body);
-  doc.text(date, 67.5, 176, { align: "center" });
+  doc.text(date, 67.5, 176, {
+    align: "center",
+  });
 
   doc.setFontSize(9);
   doc.setTextColor(...theme.muted);
-  doc.text("DATE", 67.5, 185, { align: "center" });
+  doc.text("DATE", 67.5, 185, {
+    align: "center",
+  });
 
-  // Certificate number (right)
   doc.line(197, 179, 262, 179);
 
   doc.setFontSize(11);
   doc.setTextColor(...theme.body);
-  doc.text(makeCertificateNumber(), 229.5, 176, { align: "center" });
+
+  doc.text(certificateNumber, 229.5, 176, {
+    align: "center",
+  });
 
   doc.setFontSize(9);
   doc.setTextColor(...theme.muted);
-  doc.text("CERTIFICATE NUMBER", 229.5, 185, { align: "center" });
+  doc.text("CERTIFICATE NUMBER", 229.5, 185, {
+    align: "center",
+  });
 
-  // Blessing
   doc.setFont("times", "italic");
   doc.setFontSize(12);
   doc.setTextColor(...theme.blessing);
-  doc.text("Jai Jinendra", centerX, 196.5, { align: "center" });
+  doc.text("Jai Jinendra", centerX, 196.5, {
+    align: "center",
+  });
 }
 
-export async function downloadCertificate({ name, tier }) {
-  // Loaded only when needed, so it doesn't slow down the first page load.
+/* ---------- Shared PDF creation ---------- */
+
+async function buildCertificatePDF({
+  name,
+  tier,
+  totalTemples = 9,
+  certificateNumber,
+}) {
   const { jsPDF } = await import("jspdf");
+
+  const certificateTier = getCertificateTier(
+    tier,
+    totalTemples
+  );
+
+  const number =
+    certificateNumber || makeCertificateNumber();
 
   const doc = new jsPDF({
     orientation: "landscape",
@@ -546,11 +698,86 @@ export async function downloadCertificate({ name, tier }) {
     format: "a4",
   });
 
-  const palitana = await loadImage("/palitana.jpg", 269, 52);
-  const jainFlag = await loadImage("/jain%20flag.jpg", 27, 17);
+  const palitana = await loadImage(
+    "/palitana.jpg",
+    269,
+    52
+  );
 
-  renderCertificate(doc, { name, tier, palitana, jainFlag });
+  const jainFlag = await loadImage(
+    "/jain%20flag.jpg",
+    27,
+    17
+  );
 
-  const safeName = name.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  doc.save(`Jain-Darshan-Certificate-${safeName}.pdf`);
+  renderCertificate(doc, {
+    name: name || "Your Name",
+    tier: certificateTier,
+    palitana,
+    jainFlag,
+    certificateNumber: number,
+  });
+
+  return {
+    doc,
+    certificateNumber: number,
+  };
+}
+
+/* ---------- Live certificate preview ---------- */
+
+export async function createCertificatePreview({
+  name,
+  tier,
+  totalTemples = 9,
+}) {
+  const { doc, certificateNumber } =
+    await buildCertificatePDF({
+      name: name || "Your Name",
+      tier,
+      totalTemples,
+    });
+
+  const blob = doc.output("blob");
+
+  return {
+    url: URL.createObjectURL(blob),
+    certificateNumber,
+  };
+}
+
+/* ---------- Download certificate ---------- */
+
+export async function downloadCertificate({
+  name,
+  tier,
+  totalTemples = 9,
+  certificateNumber,
+}) {
+  const { doc, certificateNumber: number } =
+    await buildCertificatePDF({
+      name,
+      tier,
+      totalTemples,
+      certificateNumber,
+    });
+
+  const safeName = name
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  doc.save(
+    `Jain-Darshan-Certificate-${safeName}.pdf`
+  );
+
+  const record = await recordCertificateGeneration({
+    name,
+    tier,
+    certificate_number: number,
+  });
+
+  return {
+    certificateNumber: number,
+    record,
+  };
 }
