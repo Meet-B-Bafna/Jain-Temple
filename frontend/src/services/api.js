@@ -6,22 +6,27 @@ const API_BASE_URL =
 export async function getTemples() {
   const response = await fetch(`${API_BASE_URL}/temples`);
 
+  const data = await response.json().catch(() => ({}));
+
   if (!response.ok) {
-    throw new Error("Failed to fetch temples");
+    throw new Error(data.detail || "Failed to fetch temples");
   }
 
-  const data = await response.json();
-  return data.temples;
+  return data.temples || [];
 }
 
 export async function getTempleById(templeId) {
-  const response = await fetch(`${API_BASE_URL}/temples/${templeId}`);
+  const response = await fetch(
+    `${API_BASE_URL}/temples/${templeId}`
+  );
+
+  const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error("Failed to fetch temple details");
+    throw new Error(data.detail || "Failed to fetch temple details");
   }
 
-  return await response.json();
+  return data;
 }
 
 // MANDIR REPRESENTATIVE API
@@ -38,16 +43,18 @@ export async function updateMyTemple(updates) {
     body: JSON.stringify(updates),
   });
 
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.detail || "Failed to update temple information");
+    throw new Error(
+      data.detail || "Failed to update temple information"
+    );
   }
 
   return data;
 }
 
-// ADMIN APIs
+// ADMIN REQUEST HELPER
 
 async function adminRequest(endpoint, options = {}) {
   const token = sessionStorage.getItem("admin_access_token");
@@ -70,8 +77,11 @@ async function adminRequest(endpoint, options = {}) {
   return data;
 }
 
+// ADMIN TEMPLE APIs
+
 export async function getAdminTemples() {
   const data = await adminRequest("/admin/temples");
+
   return data.temples || [];
 }
 
@@ -93,4 +103,43 @@ export async function deleteTemple(templeId) {
   return adminRequest(`/admin/temples/${templeId}`, {
     method: "DELETE",
   });
+}
+
+// CERTIFICATE APIs
+
+export async function recordCertificateGeneration({
+  name,
+  tier,
+  certificate_number,
+}) {
+  const response = await fetch(
+    `${API_BASE_URL}/certificates/generate`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name,
+        tier,
+        certificate_number,
+      }),
+    }
+  );
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      data.detail || "Failed to record certificate generation"
+    );
+  }
+
+  return data;
+}
+
+// ADMIN CERTIFICATE STATISTICS
+
+export async function getAdminCertificateStats() {
+  return adminRequest("/admin/certificates/stats");
 }

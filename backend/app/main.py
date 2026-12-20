@@ -1,7 +1,9 @@
 import os
+import secrets
+
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
-from typing import Optional
+from typing import Optional, Literal
 
 from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -72,6 +74,18 @@ class DonationDetails(BaseModel):
     beneficiary_name: Optional[str] = None
     payment_details: Optional[str] = None
     instructions: Optional[str] = None
+
+
+# Certificate generation request.
+class CertificateGenerateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=60)
+
+    tier: Literal["bronze", "silver", "elite"]
+
+    certificate_number: Optional[str] = Field(
+        default=None,
+        max_length=50
+    )
 
 
 # Only fields that Mandir Representatives can update.
@@ -282,6 +296,112 @@ async def get_temple(temple_id: str):
         )
 
     return temple
+
+
+# -------------------- FREE CERTIFICATE APIs --------------------
+
+@app.post("/certificates/generate")
+async def record_certificate_generation(
+    data: CertificateGenerateRequest
+):
+
+    cleaned_name = " ".join(data.name.strip().split())
+
+    if len(cleaned_name) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter a valid name"
+        )
+
+    now = datetime.now(timezone.utc)
+
+    # Fetch the current temple count dynamically.
+    total_temples = await database["temples"].count_documents({})
+
+    # Generate a certificate number if one was not supplied.
+    certificate_number = data.certificate_number
+
+    if not certificate_number:
+        year = now.year
+        random_part = secrets.token_hex(3).upper()
+
+        certificate_number = f"JD-{year}-{random_part}"
+
+    # Store the certificate-generation record.
+    certificate_record = {
+        "name": cleaned_name,
+        "tier": data.tier,
+        "certificate_number": certificate_number,
+        "total_temples_at_generation": total_temples,
+        "generated_at": now
+    }
+
+    result = await database["certificates"].insert_one(
+        certificate_record
+    )
+
+    # Update the overall certificate counter.
+    await database["certificate_stats"].update_one(
+        {"_id": "global"},
+        {
+            "$inc": {
+                "total_generated": 1
+            },
+            "$set": {
+                "last_generated_at": now
+            },
+            "$setOnInsert": {
+                "created_at": now
+            }
+        },
+        upsert=True
+    )
+
+    stats = await database["certificate_stats"].find_one(
+        {"_id": "global"}
+    )
+
+    return {
+        "message": "Certificate generation recorded successfully",
+        "certificate_id": str(result.inserted_id),
+        "certificate_number": certificate_number,
+        "tier": data.tier,
+        "total_temples": total_temples,
+        "total_certificates_generated": stats.get(
+            "total_generated",
+            0
+        )
+    }
+
+
+# -------------------- ADMIN CERTIFICATE STATISTICS --------------------
+
+@app.get("/admin/certificates/stats")
+async def admin_get_certificate_stats(
+    admin: dict = Depends(get_current_admin)
+):
+
+    total_temples = await database["temples"].count_documents({})
+
+    stats = await database["certificate_stats"].find_one(
+        {"_id": "global"}
+    )
+
+    total_certificates = (
+        stats.get("total_generated", 0)
+        if stats
+        else 0
+    )
+
+    return {
+        "total_temples": total_temples,
+        "total_certificates_generated": total_certificates,
+        "last_generated_at": (
+            stats.get("last_generated_at")
+            if stats
+            else None
+        )
+    }
 
 
 # -------------------- AUTHENTICATION APIs --------------------

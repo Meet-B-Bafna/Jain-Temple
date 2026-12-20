@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import {
   LayoutDashboard,
   Plus,
@@ -15,11 +16,14 @@ import {
   ShieldCheck,
   Map,
   Image,
+  Award,
 } from "lucide-react";
 
 import { logoutAdmin } from "../services/auth";
+
 import {
   getAdminTemples,
+  getAdminCertificateStats,
   createTemple,
   updateTemple,
   deleteTemple,
@@ -50,6 +54,10 @@ function AdminDashboard() {
   const navigate = useNavigate();
 
   const [temples, setTemples] = useState([]);
+  const [certificateStats, setCertificateStats] = useState({
+    total_certificates_generated: 0,
+  });
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -70,6 +78,13 @@ function AdminDashboard() {
       setError(err.message || "Unable to load temples");
     } finally {
       setLoading(false);
+    }
+
+    try {
+      const stats = await getAdminCertificateStats();
+      setCertificateStats(stats);
+    } catch (err) {
+      console.error("Unable to load certificate statistics:", err);
     }
   }
 
@@ -109,6 +124,7 @@ function AdminDashboard() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+
     setSaving(true);
     setError("");
 
@@ -128,6 +144,7 @@ function AdminDashboard() {
     try {
       if (editingTemple) {
         delete payload.temple_id;
+
         await updateTemple(editingTemple.temple_id, payload);
       } else {
         await createTemple(payload);
@@ -254,6 +271,9 @@ function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-[#f5f1e9]">
+
+      {/* HEADER */}
+
       <header className="flex flex-wrap items-center justify-between gap-4 bg-[#332719] px-5 py-5 text-white shadow-lg sm:px-8">
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-[#a96b24] p-3">
@@ -264,6 +284,7 @@ function AdminDashboard() {
             <h1 className="text-xl font-bold">
               Administrator Dashboard
             </h1>
+
             <p className="text-sm text-[#e4d5bd]">
               Lonavala Jain Darshan
             </p>
@@ -280,10 +301,14 @@ function AdminDashboard() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+
+        {/* PAGE TITLE */}
+
         <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-[#a96b24]">
               <LayoutDashboard size={20} />
+
               <span className="text-sm font-semibold">
                 ADMINISTRATION
               </span>
@@ -307,11 +332,17 @@ function AdminDashboard() {
           </button>
         </div>
 
-        <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {/* STATISTICS */}
+
+        <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
+
           <div className="rounded-xl border border-[#e7ddce] bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500">Total Temples</p>
+                <p className="text-sm text-gray-500">
+                  Total Temples
+                </p>
+
                 <h3 className="mt-2 text-3xl font-bold text-[#332719]">
                   {temples.length}
                 </h3>
@@ -326,7 +357,28 @@ function AdminDashboard() {
           <div className="rounded-xl border border-[#e7ddce] bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500">Displayed Results</p>
+                <p className="text-sm text-gray-500">
+                  Certificates Generated
+                </p>
+
+                <h3 className="mt-2 text-3xl font-bold text-[#332719]">
+                  {certificateStats.total_certificates_generated ?? 0}
+                </h3>
+              </div>
+
+              <div className="rounded-xl bg-[#f5eadb] p-3 text-[#a96b24]">
+                <Award size={27} />
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#e7ddce] bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-500">
+                  Displayed Results
+                </p>
+
                 <h3 className="mt-2 text-3xl font-bold text-[#332719]">
                   {filteredTemples.length}
                 </h3>
@@ -337,20 +389,26 @@ function AdminDashboard() {
               </div>
             </div>
           </div>
+
         </div>
 
         {error && !modalOpen && (
           <div className="mb-5 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             <span>{error}</span>
+
             <button onClick={() => setError("")}>
               <X size={18} />
             </button>
           </div>
         )}
 
+        {/* TEMPLE TABLE */}
+
         <section className="overflow-hidden rounded-xl border border-[#e7ddce] bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#eee5d9] p-5">
-            <h3 className="font-bold text-[#332719]">All Temples</h3>
+            <h3 className="font-bold text-[#332719]">
+              All Temples
+            </h3>
 
             <div className="flex flex-wrap gap-2">
               <div className="relative">
@@ -418,7 +476,10 @@ function AdminDashboard() {
                       <td className="max-w-xs px-5 py-4 text-gray-600">
                         <div className="flex items-start gap-2">
                           <MapPin size={16} className="mt-0.5 shrink-0" />
-                          <span>{temple.address || "Not provided"}</span>
+
+                          <span>
+                            {temple.address || "Not provided"}
+                          </span>
                         </div>
                       </td>
 
@@ -454,6 +515,8 @@ function AdminDashboard() {
         </section>
       </main>
 
+      {/* ADD / EDIT TEMPLE MODAL */}
+
       {modalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#17120d]/65 p-3 backdrop-blur-sm sm:p-5">
           <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#e8ddcc] bg-[#faf8f2] shadow-2xl">
@@ -468,6 +531,7 @@ function AdminDashboard() {
                   <h3 className="text-lg font-bold sm:text-xl">
                     {editingTemple ? "Edit Temple" : "Add New Temple"}
                   </h3>
+
                   <p className="mt-1 text-xs text-[#e4d5bd] sm:text-sm">
                     Manage temple information and details.
                   </p>
@@ -494,6 +558,7 @@ function AdminDashboard() {
                 {error && (
                   <div className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                     <span>{error}</span>
+
                     <button
                       type="button"
                       onClick={() => setError("")}
@@ -509,6 +574,7 @@ function AdminDashboard() {
                       <h4 className="font-bold text-[#332719]">
                         Temple Identification
                       </h4>
+
                       <p className="mt-1 text-xs text-gray-500">
                         Assign a unique ID to this temple.
                       </p>
@@ -536,10 +602,12 @@ function AdminDashboard() {
                     <div className="rounded-lg bg-[#f1e5d4] p-2 text-[#a96b24]">
                       <Building2 size={19} />
                     </div>
+
                     <div>
                       <h4 className="font-bold text-[#332719]">
                         Basic Information
                       </h4>
+
                       <p className="text-xs text-gray-500">
                         Temple name, contact and daily timings.
                       </p>
@@ -564,10 +632,12 @@ function AdminDashboard() {
                     <div className="rounded-lg bg-[#f1e5d4] p-2 text-[#a96b24]">
                       <LayoutDashboard size={19} />
                     </div>
+
                     <div>
                       <h4 className="font-bold text-[#332719]">
                         History & Establishment
                       </h4>
+
                       <p className="text-xs text-gray-500">
                         Historical and religious information.
                       </p>
@@ -589,10 +659,12 @@ function AdminDashboard() {
                     <div className="rounded-lg bg-[#f1e5d4] p-2 text-[#a96b24]">
                       <Map size={19} />
                     </div>
+
                     <div>
                       <h4 className="font-bold text-[#332719]">
                         Location & Google Maps
                       </h4>
+
                       <p className="text-xs text-gray-500">
                         Map links and geographical coordinates.
                       </p>
@@ -614,10 +686,12 @@ function AdminDashboard() {
                     <div className="rounded-lg bg-[#f1e5d4] p-2 text-[#a96b24]">
                       <Image size={19} />
                     </div>
+
                     <div>
                       <h4 className="font-bold text-[#332719]">
                         Temple Images
                       </h4>
+
                       <p className="text-xs text-gray-500">
                         Add the image URL and its source.
                       </p>
@@ -651,6 +725,7 @@ function AdminDashboard() {
                     className="flex items-center gap-2 rounded-xl bg-[#a96b24] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#89551c] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Save size={17} />
+
                     {saving ? "Saving..." : "Save Temple"}
                   </button>
                 </div>
